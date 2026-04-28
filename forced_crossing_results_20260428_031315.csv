@@ -1,0 +1,1 @@
+timestamp,weather,detector,best_person_conf,risk_score,decision,brake_applied,collision,collision_source,collision_intensity,collision_other,collision_frame,fallback_collision_frame,image_frame,speed_kmh
