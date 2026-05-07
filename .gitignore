@@ -1,0 +1,38 @@
+# Python
+__pycache__/
+*.pyc
+*.pyo
+*.pyd
+*.egg-info/
+.env
+.env.*
+web_app/.env.local
+web_app/.env.*.local
+venv/
+env/
+detector-env/
+
+# Node / React
+node_modules/
+web_app/node_modules/
+dist/
+web_app/dist/
+
+# Logs and generated results
+logs/
+*.csv
+*.xlsx
+
+# CARLA / runtime artifacts
+*.log
+*.tmp
+
+# Media/assets generated locally
+*.mp4
+*.avi
+
+# OS/editor
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/

@@ -1,7 +1,6 @@
 from __future__ import annotations
 
 from typing import List
-
 import numpy as np
 import torch
 from torchvision.models.detection import fasterrcnn_resnet50_fpn
@@ -29,7 +28,7 @@ COCO_INSTANCE_CATEGORY_NAMES = [
 class FasterRCNNService(BaseModelService):
     name = "faster_rcnn"
 
-    def __init__(self, device: str = "cuda", score_threshold: float = 0.05) -> None:
+    def __init__(self, device: str = "cuda", score_threshold: float = 0.6) -> None:
         self.device = device
         self.score_threshold = score_threshold
 
@@ -46,26 +45,40 @@ class FasterRCNNService(BaseModelService):
         with torch.no_grad():
             outputs = self.model([tensor])[0]
 
-        detections: List[Detection] = []
-
         boxes = outputs["boxes"].detach().cpu().numpy()
         labels = outputs["labels"].detach().cpu().numpy()
         scores = outputs["scores"].detach().cpu().numpy()
 
+        detections: List[Detection] = []
+
         for box, label, score in zip(boxes, labels, scores):
             confidence = float(score)
+
+            # ✅ HIGHER THRESHOLD
             if confidence < self.score_threshold:
                 continue
 
             class_name = COCO_INSTANCE_CATEGORY_NAMES[int(label)]
+
+            # ✅ ONLY PERSON
+            if class_name != "person":
+                continue
+
             x1, y1, x2, y2 = box.tolist()
+
+            # ✅ SIZE FILTER (VERY IMPORTANT)
+            if (y2 - y1) < 40:
+                continue
 
             detections.append(
                 Detection(
-                    label=class_name,
+                    label="person",
                     confidence=confidence,
                     bbox=(int(x1), int(y1), int(x2), int(y2)),
                 )
             )
+
+        # ✅ KEEP ONLY TOP-K (avoid duplicates explosion)
+        detections = sorted(detections, key=lambda d: d.confidence, reverse=True)[:5]
 
         return detections

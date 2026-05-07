@@ -14,6 +14,9 @@ class YOLODetector(BaseDetector):
         self.model = YOLO(model_path)
 
     def detect(self, frame: np.ndarray) -> List[Detection]:
+        if frame is None:
+            return []
+
         results = self.model(frame, verbose=False)[0]
         detections: List[Detection] = []
 
@@ -21,7 +24,16 @@ class YOLODetector(BaseDetector):
             cls = int(box.cls[0])
             conf = float(box.conf[0])
             label = self.model.names[cls]
+
+            # ✅ PERSON ONLY
+            if label != "person":
+                continue
+
             x1, y1, x2, y2 = map(int, box.xyxy[0])
+
+            # ✅ clamp safety
+            x1 = max(0, x1)
+            y1 = max(0, y1)
 
             detections.append(
                 Detection(

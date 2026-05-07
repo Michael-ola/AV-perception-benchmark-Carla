@@ -23,6 +23,15 @@ class YOLOService(BaseModelService):
             cls = int(box.cls[0])
             conf = float(box.conf[0])
             label = self.model.names[cls]
+
+            # ✅ ONLY PERSON
+            if label != "person":
+                continue
+
+            # ✅ STRONG THRESHOLD
+            if conf < 0.4:
+                continue
+
             x1, y1, x2, y2 = map(int, box.xyxy[0])
 
             detections.append(

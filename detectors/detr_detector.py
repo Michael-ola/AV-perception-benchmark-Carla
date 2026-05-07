@@ -17,7 +17,7 @@ class DETRDetector(BaseDetector):
         self,
         model_name: str = "facebook/detr-resnet-50",
         device: str | None = None,
-        score_threshold: float = 0.05,
+        score_threshold: float = 0.7,
     ) -> None:
         self.model_name = model_name
         self.score_threshold = score_threshold
@@ -33,14 +33,9 @@ class DETRDetector(BaseDetector):
         self.model.eval()
 
     def detect(self, frame: np.ndarray) -> List[Detection]:
-        """
-        frame: BGR uint8 image from OpenCV/CARLA pipeline
-        returns: list[Detection] in the shared project format
-        """
         if frame is None:
             return []
 
-        # DETR/HF expects RGB PIL or numpy image
         rgb = frame[:, :, ::-1]
         pil_image = Image.fromarray(rgb)
 
@@ -72,8 +67,21 @@ class DETRDetector(BaseDetector):
             class_id = int(label.item())
             class_name = self.model.config.id2label[class_id]
 
+            # ✅ PERSON ONLY
+            if class_name != "person":
+                continue
+
             x1, y1, x2, y2 = box.tolist()
-            x1, y1, x2, y2 = int(x1), int(y1), int(x2), int(y2)
+
+            # ✅ clamp + clean
+            x1 = max(0, int(x1))
+            y1 = max(0, int(y1))
+            x2 = int(x2)
+            y2 = int(y2)
+
+            # ❗ remove tiny noise boxes early (important for DETR)
+            if (y2 - y1) < 30:
+                continue
 
             detections.append(
                 Detection(

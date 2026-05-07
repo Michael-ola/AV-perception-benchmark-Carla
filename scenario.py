@@ -43,7 +43,7 @@ def spawn_ego(
     spawn_tf: carla.Transform,
     actor_store: list[carla.Actor],
 ) -> carla.Vehicle:
-    ego_bp = bp_lib.find("vehicle.tesla.model3")
+    ego_bp = bp_lib.find("vehicle.lincoln.mkz_2020")
     if ego_bp is None:
         vehicle_bps = [
             bp for bp in bp_lib.filter("vehicle.*")
@@ -152,9 +152,9 @@ def spawn_forced_collision_pedestrian(
 
     actor_store.append(ped)
 
-    world.debug.draw_point(ped_start, size=0.25, color=carla.Color(255, 0, 0), life_time=10.0)
-    world.debug.draw_point(lane_center, size=0.25, color=carla.Color(0, 0, 255), life_time=10.0)
-    world.debug.draw_point(ped_end, size=0.25, color=carla.Color(0, 255, 0), life_time=10.0)
+    # world.debug.draw_point(ped_start, size=0.25, color=carla.Color(255, 0, 0), life_time=10.0)
+    # world.debug.draw_point(lane_center, size=0.25, color=carla.Color(0, 0, 255), life_time=10.0)
+    # world.debug.draw_point(ped_end, size=0.25, color=carla.Color(0, 255, 0), life_time=10.0)
 
     world.debug.draw_string(
         ped_start + carla.Location(z=1.0),

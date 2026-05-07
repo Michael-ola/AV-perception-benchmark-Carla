@@ -17,7 +17,7 @@ class DETRService(BaseModelService):
         self,
         model_name: str = "facebook/detr-resnet-50",
         device: str = "cuda",
-        score_threshold: float = 0.05,
+        score_threshold: float = 0.7,  # ✅ HIGH THRESHOLD
     ) -> None:
         self.model_name = model_name
         self.device = device
@@ -53,11 +53,24 @@ class DETRService(BaseModelService):
 
         detections: List[Detection] = []
 
-        for score, label, box in zip(results["scores"], results["labels"], results["boxes"]):
+        for score, label, box in zip(
+            results["scores"],
+            results["labels"],
+            results["boxes"],
+        ):
             confidence = float(score.item())
             class_id = int(label.item())
             class_name = self.model.config.id2label[class_id]
+
+            # ✅ ONLY PERSON
+            if class_name != "person":
+                continue
+
             x1, y1, x2, y2 = box.tolist()
+
+            # ✅ REMOVE TINY NOISE BOXES (CRITICAL FOR DETR)
+            if (y2 - y1) < 40:
+                continue
 
             detections.append(
                 Detection(

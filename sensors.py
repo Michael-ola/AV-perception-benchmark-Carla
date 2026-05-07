@@ -1,21 +1,20 @@
 from __future__ import annotations
 
-import queue
-from typing import Optional
+from collections import deque
+from queue import Queue
+from typing import Deque, List
+
 import carla
 
 
 class SensorManager:
     def __init__(self) -> None:
-        self.image_queue: queue.Queue = queue.Queue()
-        self.collision_queue: queue.Queue = queue.Queue()
-        self.actors: list[carla.Actor] = []
+        self.actors: List[carla.Actor] = []
 
-    def on_camera(self, image: carla.Image) -> None:
-        self.image_queue.put(image)
+        self.image_queue: Deque[carla.Image] = deque(maxlen=5)
+        self.chase_image_queue: Deque[carla.Image] = deque(maxlen=5)
 
-    def on_collision(self, event: carla.CollisionEvent) -> None:
-        self.collision_queue.put(event)
+        self.collision_queue: Queue = Queue()
 
     def attach_camera(
         self,
@@ -24,27 +23,48 @@ class SensorManager:
         ego: carla.Vehicle,
         img_w: int,
         img_h: int,
-        fov: int,
+        fov: float,
     ) -> carla.Sensor:
-        cam_bp = bp_lib.find("sensor.camera.rgb")
-        cam_bp.set_attribute("image_size_x", str(img_w))
-        cam_bp.set_attribute("image_size_y", str(img_h))
-        cam_bp.set_attribute("fov", str(fov))
+        camera_bp = bp_lib.find("sensor.camera.rgb")
+        camera_bp.set_attribute("image_size_x", str(img_w))
+        camera_bp.set_attribute("image_size_y", str(img_h))
+        camera_bp.set_attribute("fov", str(fov))
 
-        cam_tf = carla.Transform(
-            carla.Location(x=-7.0, z=4.5),
-            carla.Rotation(pitch=-18.0, yaw=0.0, roll=0.0),
+        camera_tf = carla.Transform(
+            carla.Location(x=2.8, z=1.35),
+            carla.Rotation(pitch=-2.0, yaw=0.0, roll=0.0),
         )
 
-        cam = world.spawn_actor(
-            cam_bp,
-            cam_tf,
-            attach_to=ego,
-            attachment_type=carla.AttachmentType.Rigid,
+        camera = world.spawn_actor(camera_bp, camera_tf, attach_to=ego)
+        camera.listen(lambda image: self.image_queue.append(image))
+
+        self.actors.append(camera)
+        return camera
+
+    def attach_chase_camera(
+        self,
+        world: carla.World,
+        bp_lib: carla.BlueprintLibrary,
+        ego: carla.Vehicle,
+        img_w: int,
+        img_h: int,
+        fov: float = 90.0,
+    ) -> carla.Sensor:
+        camera_bp = bp_lib.find("sensor.camera.rgb")
+        camera_bp.set_attribute("image_size_x", str(img_w))
+        camera_bp.set_attribute("image_size_y", str(img_h))
+        camera_bp.set_attribute("fov", str(fov))
+
+        chase_tf = carla.Transform(
+            carla.Location(x=-6.5, z=3.0),
+            carla.Rotation(pitch=-15.0, yaw=0.0, roll=0.0),
         )
-        cam.listen(self.on_camera)
-        self.actors.append(cam)
-        return cam
+
+        chase_camera = world.spawn_actor(camera_bp, chase_tf, attach_to=ego)
+        chase_camera.listen(lambda image: self.chase_image_queue.append(image))
+
+        self.actors.append(chase_camera)
+        return chase_camera
 
     def attach_collision_sensor(
         self,
@@ -52,50 +72,35 @@ class SensorManager:
         bp_lib: carla.BlueprintLibrary,
         ego: carla.Vehicle,
     ) -> carla.Sensor:
-        col_bp = bp_lib.find("sensor.other.collision")
-        sensor = world.spawn_actor(col_bp, carla.Transform(), attach_to=ego)
-        sensor.listen(self.on_collision)
-        self.actors.append(sensor)
-        return sensor
+        collision_bp = bp_lib.find("sensor.other.collision")
 
-    def get_latest_image(self) -> Optional[carla.Image]:
-        latest = None
-        while not self.image_queue.empty():
-            try:
-                latest = self.image_queue.get_nowait()
-            except queue.Empty:
-                break
-        return latest
-
-    def flush_queue(self, q: queue.Queue) -> None:
-        while not q.empty():
-            try:
-                q.get_nowait()
-            except queue.Empty:
-                break
-
-    def flush_all(self) -> None:
-        self.flush_queue(self.image_queue)
-        self.flush_queue(self.collision_queue)
-
-    def spawn_depth_camera(self, world, vehicle, transform):
-        """
-        Spawns a CARLA depth camera attached to the ego vehicle
-        """
-        bp_lib = world.get_blueprint_library()
-        blueprint = bp_lib.find("sensor.camera.depth")
-
-        blueprint.set_attribute("image_size_x", "800")
-        blueprint.set_attribute("image_size_y", "600")
-        blueprint.set_attribute("fov", "90")
-
-        depth_camera = world.spawn_actor(
-            blueprint,
-            transform,
-            attach_to=vehicle
+        collision_sensor = world.spawn_actor(
+            collision_bp,
+            carla.Transform(),
+            attach_to=ego,
         )
 
-        # ✅ important: track it
-        self.actors.append(depth_camera)
+        collision_sensor.listen(lambda event: self.collision_queue.put(event))
 
-        return depth_camera
+        self.actors.append(collision_sensor)
+        return collision_sensor
+
+    def get_latest_image(self) -> carla.Image | None:
+        if not self.image_queue:
+            return None
+        return self.image_queue[-1]
+
+    def get_latest_chase_image(self) -> carla.Image | None:
+        if not self.chase_image_queue:
+            return None
+        return self.chase_image_queue[-1]
+
+    def flush_all(self) -> None:
+        self.image_queue.clear()
+        self.chase_image_queue.clear()
+
+        while not self.collision_queue.empty():
+            try:
+                self.collision_queue.get_nowait()
+            except Exception:
+                break
